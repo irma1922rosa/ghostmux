@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
+  <title>GhostMux</title>
+  <script src="https://cdn.jsdelivr.net/gh/rameshvarun/codec2-emscripten@68e323e/build/c2enc.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/rameshvarun/codec2-emscripten@68e323e/build/c2dec.js"></script>
+  <style>
+    :root {
+      --bg: #000000;
+      --fg: #e6e6e6;
+      --green: #4af626;
+      --cyan: #39c5bb;
+      --yellow: #ffd75f;
+      --red: #ff5f56;
+      --dim: #7a7a7a;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Roboto Mono", "DejaVu Sans Mono", "Courier New", monospace;
+      font-size: 14px;
+      line-height: 1.45;
+      overflow: hidden;
+    }
+
+    #terminal {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100dvh;
+      padding: 10px 12px;
+      overflow-y: auto;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    #output {
+      flex: 0 0 auto;
+    }
+
+    .line {
+      margin: 0;
+      min-height: 1.45em;
+    }
+
+    .c-green { color: var(--green); }
+    .c-cyan { color: var(--cyan); }
+    .c-yellow { color: var(--yellow); }
+    .c-red { color: var(--red); }
+    .c-dim { color: var(--dim); }
+
+    .term-link {
+      color: var(--cyan);
+      text-decoration: underline;
+    }
+
+    .prompt-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      margin-top: 2px;
+      flex: 0 0 auto;
+    }
+
+    .prompt-prefix {
+      color: var(--green);
+      font-weight: 700;
+      white-space: nowrap;
+      user-select: none;
+      padding-top: 1px;
+    }
+
+    #cmd-form {
+      flex: 1;
+      display: flex;
+      margin: 0;
+    }
+
+    #cmd-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 16px;
+      line-height: 1.4;
+      padding: 0;
+      margin: 0;
+      caret-color: var(--green);
+    }
+
+    #file-picker {
+      position: fixed;
+      left: -9999px;
+      top: -9999px;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+    }
+  </style>
+</head>
+<body>
+  <div id="terminal" role="main" aria-label="Termux Terminal">
+    <div id="output"></div>
+    <div class="prompt-row" id="prompt-row">
+      <span class="prompt-prefix" id="prompt-prefix">~ $</span>
+      <form id="cmd-form" autocomplete="off">
+        <input
+          id="cmd-input"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="send"
+          aria-label="Comando do terminal"
+        />
+      </form>
+    </div>
+  </div>
+
+  <input id="file-picker" type="file" />
+
+  <script>
+    (function () {
+      const C2_CDN_BASE = "https://cdn.jsdelivr.net/gh/rameshvarun/codec2-emscripten@68e323e/build/";
+      const MODE_BYTE_MAP = {
+        "3200": 0x00,
+        "2400": 0x01,
+        "1600": 0x02,
+        "1400": 0x03,
+        "1300": 0x04,
+        "1200": 0x05,
+        "700C": 0x08
+      };
+      const BYTE_MODE_MAP = {
+        0x00: "3200",
+        0x01: "2400",
+        0x02: "1600",
+        0x03: "1400",
+        0x04: "1300",
+        0x05: "1200",
+        0x08: "700C"
+      };
+      const QUALITY_LADDER = [
+        { mode: "3200", bps: 3200 },
+        { mode: "2400", bps: 2400 },
+        { mode: "1600", bps: 1600 },
+        { mode: "1400", bps: 1400 },
+        { mode: "1300", bps: 1300 },
+        { mode: "1200", bps: 1200 },
+        { mode: "700C", bps: 700 }
+      ];
+
+      const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "m4a", "aac", "flac", "opus", "weba"]);
+      const TEXT_EXTS = new Set(["txt", "md", "json", "csv", "html", "htm", "css", "js", "ts", "py", "xml", "yaml", "yml", "log", "ini", "sh", "sql", "svg"]);
+
+      const terminal = document.getElementById("terminal");
+      const output = document.getElementById("output");
+      const promptRow = document.getElementById("prompt-row");
+      const cmdForm = document.getElementById("cmd-form");
+      const cmdInput = document.getElementById("cmd-input");
+      const filePicker = document.getElementById("file-picker");
+
+      // WELCOME | MENU | HIDE_POEM | HIDE_FILE | REVEAL_INPUT | REVEAL_ACTION | BUSY
+      let state = "WELCOME";
+      let pendingPoem = "";
+      let revealedFile = null; // { blob, filename, mimeType, kind }
+      let wasmWarmed = false;
+
+      function scrollToBottom() {
+        terminal.scrollTop = terminal.scrollHeight;
+      }
+
+      function printLine(text, cls) {
+        const div = document.createElement("div");
+        div.className = "line" + (cls ? " " + cls : "");
+        div.textContent = text;
+        output.appendChild(div);
+        scrollToBottom();
+        return div;
+      }
+
+      function printLinkLine(label, url) {
+        const div = document.createElement("div");
+        div.className = "line";
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.className = "term-link";
+        a.textContent = label;
+        div.appendChild(a);
+        output.appendChild(div);
+        scrollToBottom();
+      }
+
+      function setBusy(busy) {
+        promptRow.style.display = busy ? "none" : "flex";
+        cmdInput.disabled = busy;
+        if (!busy) {
+          setTimeout(() => {
+            cmdInput.focus();
+            scrollToBottom();
+          }, 20);
+        }
+      }
+
+      function showWelcome() {
+        output.innerHTML = "";
+        state = "WELCOME";
+        pendingPoem = "";
+        revealedFile = null;
+        printLine("Welcome to Termux!");
+        printLine("");
+        printLine("All commands:");
+        printLine("");
+        printLine("- All: .");
+        setBusy(false);
+      }
+
+      function sleep(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+      }
+
+      function warmUpWasm() {
+        if (wasmWarmed) return;
+        wasmWarmed = true;
+        try {
+          fetch(C2_CDN_BASE + "c2enc.wasm", { mode: "cors" }).catch(() => {});
+          fetch(C2_CDN_BASE + "c2dec.wasm", { mode: "cors" }).catch(() => {});
+        } catch (_) {}
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+      }
+
+      function getExt(name) {
+        const idx = (name || "").lastIndexOf(".");
+        return idx >= 0 ? name.slice(idx + 1).toLowerCase() : "";
+      }
+
+      function isAudioFile(file) {
+        return (file.type && file.type.startsWith("audio/")) || AUDIO_EXTS.has(getExt(file.name));
+      }
+
+      async function gzipCompress(uint8) {
+        if (typeof CompressionStream !== "function") return null;
+        const cs = new CompressionStream("gzip");
+        const writer = cs.writable.getWriter();
+        writer.write(uint8);
+        writer.close();
+        const res = await new Response(cs.readable).arrayBuffer();
+        return new Uint8Array(res);
+      }
+
+      async function gzipDecompress(uint8) {
+        if (typeof DecompressionStream !== "function") {
+          throw new Error("DecompressionStream não suportado neste navegador.");
+        }
+        const ds = new DecompressionStream("gzip");
+        const writer = ds.writable.getWriter();
+        writer.write(uint8);
+        writer.close();
+        const res = await new Response(ds.readable).arrayBuffer();
+        return new Uint8Array(res);
+      }
+
+      async function audioFileToPcm8k(arrayBuffer) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        let decoded;
+        try {
+          decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+        } finally {
+          if (ctx.close) ctx.close().catch(() => {});
+        }
+
+        const duration = decoded.duration;
+        const targetLength = Math.max(1, Math.ceil(duration * 8000));
+        const offline = new OfflineAudioContext(1, targetLength, 8000);
+        const src = offline.createBufferSource();
+        src.buffer = decoded;
+        src.connect(offline.destination);
+        src.start(0);
+
+        const rendered = await offline.startRendering();
+        const float32 = rendered.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < float32.length; i++) {
+          const a = Math.abs(float32[i]);
+          if (a > peak) peak = a;
+        }
+        const gain = peak > 0.001 ? Math.min(4.0, 0.891 / peak) : 1.0;
+        const pcm16 = new Int16Array(float32.length);
+        for (let i = 0; i < float32.length; i++) {
+          let s = float32[i] * gain;
+          if (s > 1) s = 1;
+          else if (s < -1) s = -1;
+          pcm16[i] = s < 0 ? s * 32768 : s * 32767;
+        }
+        return { pcmBytes: new Uint8Array(pcm16.buffer), duration };
+      }
+
+      function pickOptimalModeIndex(durationSec, poemUtf16Len) {
+        const maxPayloadUtf16 = 64000 - poemUtf16Len;
+        const maxBytes = Math.floor(maxPayloadUtf16 / 2.95);
+        for (let i = 0; i < QUALITY_LADDER.length; i++) {
+          const estBytes = Math.ceil((durationSec * QUALITY_LADDER[i].bps) / 8) + 7;
+          if (estBytes <= maxBytes) return i;
+        }
+        return QUALITY_LADDER.length - 1;
+      }
+
+      function runC2Encode(mode, pcmBytes) {
+        return new Promise((resolve, reject) => {
+          if (typeof createC2Enc !== "function") {
+            reject(new Error("c2enc WASM não carregado."));
+            return;
+          }
+          const mod = {
+            locateFile: (path) => C2_CDN_BASE + path,
+            arguments: [mode, "input.raw", "output.bit"],
+            preRun: () => {
+              mod.FS.writeFile("input.raw", pcmBytes);
+            },
+            postRun: () => {
+              try {
+                const rawBit = mod.FS.readFile("output.bit", { encoding: "binary" });
+                resolve(rawBit);
+              } catch (err) {
+                reject(err);
+              }
+            }
+          };
+          createC2Enc(mod);
+        });
+      }
+
+      function runC2Decode(mode, bitBytes) {
+        return new Promise((resolve, reject) => {
+          if (typeof createC2Dec !== "function") {
+            reject(new Error("c2dec WASM não carregado."));
+            return;
+          }
+          const mod = {
+            locateFile: (path) => C2_CDN_BASE + path,
+            arguments: [mode, "input.bit", "output.raw"],
+            preRun: () => {
+              mod.FS.writeFile("input.bit", bitBytes);
+            },
+            postRun: () => {
+              try {
+                const pcm = mod.FS.readFile("output.raw", { encoding: "binary" });
+                resolve(pcm);
+              } catch (err) {
+                reject(err);
+              }
+            }
+          };
+          createC2Dec(mod);
+        });
+      }
+
+      function wrapC2Header(mode, rawBit) {
+        if (rawBit.length >= 3 && rawBit[0] === 0xC0 && rawBit[1] === 0xDE && rawBit[2] === 0xC2) {
+          return rawBit;
+        }
+        const modeByte = MODE_BYTE_MAP[mode] ?? 0x08;
+        const out = new Uint8Array(7 + rawBit.length);
+        out.set([0xC0, 0xDE, 0xC2, 0x00, 0x08, modeByte, 0x00], 0);
+        out.set(rawBit, 7);
+        return out;
+      }
+
+      async function packGenericFile(file, rawBytes) {
+        const enc = new TextEncoder();
+        const nameBytes = enc.encode((file.name || "arquivo.bin").slice(0, 200));
+        const mimeBytes = enc.encode((file.type || "application/octet-stream").slice(0, 120));
+
+        let payload = rawBytes;
+        let flags = 0x00;
+        const gz = await gzipCompress(rawBytes);
+        if (gz && gz.length < rawBytes.length) {
+          payload = gz;
+          flags = 0x01;
+        }
+
+        // [0..3]="FILE", [4]=flags, [5]=nameLen, [6..]=name, [next]=mimeLen, [..]=mime, [..]=payload
+        const out = new Uint8Array(4 + 1 + 1 + nameBytes.length + 1 + mimeBytes.length + payload.length);
+        let p = 0;
+        out.set([0x46, 0x49, 0x4C, 0x45], p); p += 4;
+        out[p++] = flags;
+        out[p++] = nameBytes.length;
+        out.set(nameBytes, p); p += nameBytes.length;
+        out[p++] = mimeBytes.length;
+        out.set(mimeBytes, p); p += mimeBytes.length;
+        out.set(payload, p);
+        return out;
+      }
+
+      async function unpackGenericFile(bytes) {
+        const dec = new TextDecoder();
+        let p = 4;
+        const flags = bytes[p++];
+        const nameLen = bytes[p++];
+        const filename = dec.decode(bytes.slice(p, p + nameLen)) || "arquivo.bin";
+        p += nameLen;
+        const mimeLen = bytes[p++];
+        const mimeType = dec.decode(bytes.slice(p, p + mimeLen)) || "application/octet-stream";
+        p += mimeLen;
+        let payload = bytes.slice(p);
+        if (flags & 0x01) {
+          payload = await gzipDecompress(payload);
+        }
+        return {
+          blob: new Blob([payload], { type: mimeType }),
+          filename,
+          mimeType,
+          bytes: payload
+        };
+      }
+
+      function encodeInvisible1Por1(poem, bytes) {
+        const parts = new Array(bytes.length);
+        for (let i = 0; i < bytes.length; i++) {
+          const b = bytes[i];
+          const vs = b < 16
+            ? String.fromCodePoint(0xFE00 + b)
+            : String.fromCodePoint(0xE0100 + (b - 16));
+          parts[i] = "\u200B" + vs;
+        }
+        const payload = parts.join("");
+        const chars = Array.from(poem);
+        if (chars.length >= 2) {
+          const last = chars.pop();
+          return chars.join("") + payload + last;
+        }
+        return poem + payload + ".";
+      }
+
+      function decodeInvisibleBytes(text) {
+        const out = [];
+        for (const ch of text) {
+          const cp = ch.codePointAt(0);
+          if (cp >= 0xFE00 && cp <= 0xFE0F) {
+            out.push(cp - 0xFE00);
+          } else if (cp >= 0xE0100 && cp <= 0xE01EF) {
+            out.push(cp - 0xE0100 + 16);
+          }
+        }
+        return new Uint8Array(out);
+      }
+
+      function pcmToWavBlob(pcmBytes, sampleRate = 8000) {
+        const header = new ArrayBuffer(44);
+        const view = new DataView(header);
+        const writeStr = (offset, str) => {
+          for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+        };
+        writeStr(0, "RIFF");
+        view.setUint32(4, 36 + pcmBytes.length, true);
+        writeStr(8, "WAVE");
+        writeStr(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, "data");
+        view.setUint32(40, pcmBytes.length, true);
+        return new Blob([header, pcmBytes], { type: "audio/wav" });
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function detectKind(filename, mimeType) {
+        const ext = getExt(filename);
+        if ((mimeType && mimeType.startsWith("audio/")) || AUDIO_EXTS.has(ext)) return "audio";
+        if ((mimeType && mimeType.startsWith("video/")) || ["mp4", "webm", "mov", "mkv", "avi"].includes(ext)) return "video";
+        if ((mimeType && (mimeType.startsWith("text/") || mimeType === "application/json" || mimeType === "application/xml")) || TEXT_EXTS.has(ext)) return "text";
+        if ((mimeType && mimeType.startsWith("image/")) || ["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) return "image";
+        if (mimeType === "application/pdf" || ext === "pdf") return "pdf";
+        return "binary";
+      }
+
+      function buildVideoPlaybackHtml(mediaUrl, isAudio, filename) {
+        const tag = isAudio
+          ? `<audio controls autoplay src="${mediaUrl}"></audio>`
+          : `<video controls autoplay playsinline src="${mediaUrl}"></video>`;
+        return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapeHtml(filename)}</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #000; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; font-family: Roboto, Arial, sans-serif;
+  }
+  video { width: 100%; max-width: 100vw; max-height: 100vh; outline: none; background: #000; }
+  audio { width: min(92vw, 480px); outline: none; }
+</style>
+</head>
+<body>${tag}</body>
+</html>`;
+      }
+
+      function buildSupabaseTextHtml(textContent, filename, byteSize) {
+        const lines = textContent.replace(/\r\n/g, "\n").split("\n");
+        const gutter = lines.map((_, i) => i + 1).join("\n");
+        return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${escapeHtml(filename)}</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; min-height: 100%;
+    background: #171717; color: #ededed;
+    font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: #1c1c1c; border-bottom: 1px solid #2e2e2e;
+  }
+  .meta { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #3ecf8e; }
+  .fname { font-weight: 600; color: #fafafa; }
+  .fsize { color: #8b8b8b; font-size: 12px; }
+  button {
+    background: #232323; color: #3ecf8e; border: 1px solid #3ecf8e44;
+    padding: 5px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;
+  }
+  .editor {
+    display: flex; width: 100%; padding: 12px 0;
+    font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13.5px; line-height: 1.55;
+  }
+  .gutter {
+    padding: 0 12px; text-align: right; color: #525252;
+    user-select: none; border-right: 1px solid #262626;
+    white-space: pre; flex: 0 0 auto;
+  }
+  pre {
+    margin: 0; padding: 0 14px; flex: 1; min-width: 0;
+    white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
+    color: #e5e5e5; user-select: text;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="meta">
+      <span class="dot"></span>
+      <span class="fname">${escapeHtml(filename)}</span>
+      <span class="fsize">${byteSize} B · ${lines.length} linhas</span>
+    </div>
+    <button id="copy-btn" type="button">Copiar texto</button>
+  </header>
+  <div class="editor">
+    <div class="gutter">${gutter}</div>
+    <pre id="code-body">${escapeHtml(textContent)}</pre>
+  </div>
+  <script>
+    document.getElementById("copy-btn").addEventListener("click", async function () {
+      const txt = document.getElementById("code-body").textContent;
+      try { await navigator.clipboard.writeText(txt); }
+      catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); ta.remove();
+      }
+      this.textContent = "Copiado!";
+      setTimeout(() => { this.textContent = "Copiar texto"; }, 1500);
+    });
+  <\/script>
+</body>
+</html>`;
+      }
+
+      async function openWithoutDownloading(item) {
+        const rawUrl = URL.createObjectURL(item.blob);
+        let targetUrl = rawUrl;
+
+        if (item.kind === "audio" || item.kind === "video") {
+          const html = buildVideoPlaybackHtml(rawUrl, item.kind === "audio", item.filename);
+          targetUrl = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+        } else if (item.kind === "text") {
+          const textContent = await item.blob.text();
+          const html = buildSupabaseTextHtml(textContent, item.filename, item.blob.size);
+          targetUrl = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+        }
+
+        const win = window.open(targetUrl, "_blank");
+        if (!win) {
+          printLine("[!] Pop-up bloqueado. Toque no link abaixo:", "c-yellow");
+          printLinkLine(`Abrir ${item.filename}`, targetUrl);
+          return false;
+        }
+        return true;
+      }
+
+      async function processHideFile(file) {
+        state = "BUSY";
+        setBusy(true);
+        try {
+          printLine(`[*] Selected: ${file.name} (${file.size} B)`, "c-dim");
+          const buf = await file.arrayBuffer();
+          let packedBytes;
+          let infoLabel = "";
+
+          if (isAudioFile(file)) {
+            const progLine = printLine("[*] Decoding audio [....................] 0%", "c-cyan");
+            const { pcmBytes, duration } = await audioFileToPcm8k(buf);
+            progLine.textContent = "[*] Decoding audio [######..............] 30%";
+
+            let idx = pickOptimalModeIndex(duration, pendingPoem.length);
+            let mode = QUALITY_LADDER[idx].mode;
+            let finalStr;
+            while (true) {
+              mode = QUALITY_LADDER[idx].mode;
+              progLine.textContent = `[*] Encoding Codec2 (${mode}) [############........] 60%`;
+              const rawBit = await runC2Encode(mode, pcmBytes);
+              packedBytes = wrapC2Header(mode, rawBit);
+              progLine.textContent = "[*] Packing invisible chars [################....] 85%";
+              finalStr = encodeInvisible1Por1(pendingPoem, packedBytes);
+              if (finalStr.length <= 65000 || idx >= QUALITY_LADDER.length - 1) break;
+              idx++;
+            }
+
+            await sleep(100);
+            progLine.textContent = "[*] Downloading poema_arquivo.txt [####################] 100%";
+            triggerDownload(new Blob([finalStr], { type: "text/plain;charset=utf-8" }), "poema_arquivo.txt");
+            infoLabel = `${packedBytes.length} B, Codec2 ${mode}`;
+          } else {
+            const progLine = printLine("[*] Compressing file [....................] 0%", "c-cyan");
+            const rawUint8 = new Uint8Array(buf);
+            packedBytes = await packGenericFile(file, rawUint8);
+            progLine.textContent = "[*] Compressing file [##########..........] 50%";
+
+            const finalStr = encodeInvisible1Por1(pendingPoem, packedBytes);
+            if (finalStr.length > 65500) {
+              throw new Error(`Arquivo muito grande para o WhatsApp (${finalStr.length} chars > 65000).`);
+            }
+
+            progLine.textContent = "[*] Downloading poema_arquivo.txt [####################] 100%";
+            await sleep(100);
+            triggerDownload(new Blob([finalStr], { type: "text/plain;charset=utf-8" }), "poema_arquivo.txt");
+            infoLabel = `${packedBytes.length} B`;
+          }
+
+          printLine(`[✓] Done! (${infoLabel})`, "c-green");
+          await sleep(1400);
+          showWelcome();
+        } catch (err) {
+          printLine(`[!] Error: ${err.message || err}`, "c-red");
+          await sleep(2200);
+          showWelcome();
+        }
+      }
+
+      async function processRevealText(text) {
+        state = "BUSY";
+        setBusy(true);
+        try {
+          const progLine = printLine("[*] Extracting bytes [....................] 0%", "c-cyan");
+          const bytes = decodeInvisibleBytes(text);
+          if (bytes.length < 7) {
+            throw new Error("Nenhum arquivo oculto encontrado nesse texto.");
+          }
+          progLine.textContent = "[*] Extracting bytes [########............] 40%";
+
+          if (bytes[0] === 0x46 && bytes[1] === 0x49 && bytes[2] === 0x4C && bytes[3] === 0x45) {
+            progLine.textContent = "[*] Unpacking file [################....] 80%";
+            const unpacked = await unpackGenericFile(bytes);
+            progLine.textContent = "[✓] Ready! [####################] 100%";
+            revealedFile = {
+              blob: unpacked.blob,
+              filename: unpacked.filename,
+              mimeType: unpacked.mimeType,
+              kind: detectKind(unpacked.filename, unpacked.mimeType)
+            };
+          } else {
+            let mode = "700C";
+            let bitPayload = bytes;
+            if (bytes[0] === 0xC0 && bytes[1] === 0xDE && bytes[2] === 0xC2) {
+              mode = BYTE_MODE_MAP[bytes[5]] || "700C";
+              bitPayload = bytes.slice(7);
+            }
+            progLine.textContent = `[*] Decoding Codec2 (${mode}) [##############......] 70%`;
+            const pcm = await runC2Decode(mode, bitPayload);
+            const wavBlob = pcmToWavBlob(pcm, 8000);
+            progLine.textContent = "[✓] Ready! [####################] 100%";
+            revealedFile = {
+              blob: wavBlob,
+              filename: "musica_revelada.wav",
+              mimeType: "audio/wav",
+              kind: "audio"
+            };
+          }
+
+          printLine(`[✓] Found: ${revealedFile.filename} (${revealedFile.blob.size} B)`, "c-green");
+          state = "REVEAL_ACTION";
+          printLine("1. Download the file");
+          printLine("2. Open without downloading");
+          setBusy(false);
+        } catch (err) {
+          printLine(`[!] Error: ${err.message || err}`, "c-red");
+          await sleep(2000);
+          showWelcome();
+        }
+      }
+
+      async function handleCommand(raw) {
+        const trimmed = raw.trim();
+        printLine(`~ $ ${raw}`);
+
+        if (state === "WELCOME") {
+          if (trimmed === ".") {
+            state = "MENU";
+            printLine("1. Esconder");
+            printLine("2. Revelar.");
+          } else if (trimmed !== "") {
+            printLine(`bash: ${trimmed}: command not found`, "c-red");
+          }
+          return;
+        }
+
+        if (state === "MENU") {
+          if (trimmed === "1") {
+            state = "HIDE_POEM";
+            printLine("Type a poem....");
+          } else if (trimmed === "2") {
+            state = "REVEAL_INPUT";
+            printLine('Type the text or send "3".');
+          } else {
+            printLine("Invalid option. Type 1 or 2.", "c-red");
+          }
+          return;
+        }
+
+        if (state === "HIDE_POEM") {
+          if (!trimmed) {
+            printLine("Type a poem....");
+            return;
+          }
+          pendingPoem = raw;
+          state = "HIDE_FILE";
+          printLine("Press enter to select a file. Compatible files: .mp3, .wav, .ogg, .m4a, .aac, .flac, .mp4, .webm, .txt, .md, .json, .csv, .html, .zip, .png, .jpg, .pdf");
+          return;
+        }
+
+        if (state === "HIDE_FILE") {
+          filePicker.value = "";
+          filePicker.click();
+          return;
+        }
+
+        if (state === "REVEAL_INPUT") {
+          if (trimmed === "3") {
+            try {
+              const clipText = await navigator.clipboard.readText();
+              if (!clipText) {
+                printLine("[!] Clipboard is empty.", "c-red");
+                return;
+              }
+              await processRevealText(clipText);
+            } catch (_) {
+              printLine("[!] Clipboard permission denied. Paste the text directly:", "c-yellow");
+            }
+          } else if (raw.length > 0) {
+            await processRevealText(raw);
+          }
+          return;
+        }
+
+        if (state === "REVEAL_ACTION" && revealedFile) {
+          if (trimmed === "1") {
+            state = "BUSY";
+            setBusy(true);
+            printLine(`[*] Downloading ${revealedFile.filename}...`, "c-cyan");
+            triggerDownload(revealedFile.blob, revealedFile.filename);
+            await sleep(1200);
+            showWelcome();
+          } else if (trimmed === "2") {
+            state = "BUSY";
+            setBusy(true);
+            const opened = await openWithoutDownloading(revealedFile);
+            if (opened) {
+              printLine(`[*] Opened ${revealedFile.filename} in new tab.`, "c-green");
+              await sleep(1200);
+              showWelcome();
+            } else {
+              setBusy(false);
+            }
+          } else {
+            printLine("Invalid option. Type 1 or 2.", "c-red");
+          }
+        }
+      }
+
+      cmdForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (state === "BUSY") return;
+        const val = cmdInput.value;
+        cmdInput.value = "";
+        handleCommand(val);
+      });
+
+      filePicker.addEventListener("change", () => {
+        const file = filePicker.files && filePicker.files[0];
+        if (file) {
+          processHideFile(file);
+        }
+      });
+
+      terminal.addEventListener("click", (e) => {
+        if (e.target && e.target.tagName === "A") return;
+        if (state !== "BUSY") cmdInput.focus();
+      });
+
+      warmUpWasm();
+      showWelcome();
+    })();
+  </script>
+</body>
+</html>
