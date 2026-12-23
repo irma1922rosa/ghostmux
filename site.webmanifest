@@ -1,0 +1,22 @@
+{
+  "name": "GhostMux",
+  "short_name": "GhostMux",
+  "description": "Interface estilo Termux para esconder e revelar áudios (Codec2) e arquivos compactados em texto invisível compatível com WhatsApp.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
