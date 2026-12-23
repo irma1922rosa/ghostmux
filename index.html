@@ -3,13 +3,124 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
-  <title>GhostMux</title>
-  <script src="https://cdn.jsdelivr.net/gh/rameshvarun/codec2-emscripten@68e323e/build/c2enc.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/rameshvarun/codec2-emscripten@68e323e/build/c2dec.js"></script>
+  <title>GhostMux — Esconder e Revelar Áudios e Arquivos em Texto Invisível</title>
+  <meta name="description" content="GhostMux é uma ferramenta web estilo Termux para esconder e revelar áudios (Codec2) e arquivos compactados em texto invisível compatível com WhatsApp. Processamento 100% local no navegador." />
+  <meta name="author" content="irma1922rosa" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="application-name" content="GhostMux" />
+
+  <link rel="canonical" href="https://ghostmux.pages.dev/" />
+  <link rel="alternate" hreflang="pt-BR" href="https://ghostmux.pages.dev/" />
+  <link rel="alternate" hreflang="x-default" href="https://ghostmux.pages.dev/" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GhostMux" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:url" content="https://ghostmux.pages.dev/" />
+  <meta property="og:title" content="GhostMux — Esconder e Revelar Áudios e Arquivos em Texto Invisível" />
+  <meta property="og:description" content="Interface web estilo Termux para esconder e revelar áudios (Codec2) e arquivos compactados em texto invisível compatível com WhatsApp. Roda 100% no navegador." />
+  <meta property="og:image" content="https://ghostmux.pages.dev/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="GhostMux — terminal web estilo Termux para esconder e revelar áudios e arquivos em texto invisível" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="GhostMux — Esconder e Revelar Áudios e Arquivos em Texto Invisível" />
+  <meta name="twitter:description" content="Ferramenta estilo Termux para esconder e revelar áudios (Codec2) e arquivos compactados em texto invisível compatível com WhatsApp." />
+  <meta name="twitter:image" content="https://ghostmux.pages.dev/og-image.png" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://ghostmux.pages.dev/#website",
+        "url": "https://ghostmux.pages.dev/",
+        "name": "GhostMux",
+        "description": "Interface estilo Termux para esconder e revelar áudios (Codec2) e arquivos compactados em texto invisível compatível com WhatsApp.",
+        "inLanguage": "pt-BR"
+      },
+      {
+        "@type": "WebApplication",
+        "@id": "https://ghostmux.pages.dev/#app",
+        "name": "GhostMux",
+        "url": "https://ghostmux.pages.dev/",
+        "description": "Aplicação web estilo Termux que comprime áudios com Codec2 (WebAssembly) e arquivos com gzip para embuti-los em caracteres Unicode invisíveis compatíveis com WhatsApp, totalmente no navegador.",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "All",
+        "browserRequirements": "Requires JavaScript, WebAssembly, Web Audio API and CompressionStream",
+        "inLanguage": "pt-BR",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "BRL"
+        },
+        "codeRepository": "https://github.com/irma1922rosa/ghostmux",
+        "author": {
+          "@type": "Person",
+          "name": "irma1922rosa",
+          "url": "https://github.com/irma1922rosa"
+        },
+        "image": "https://ghostmux.pages.dev/og-image.png"
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://ghostmux.pages.dev/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "O que é o GhostMux?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "GhostMux é uma ferramenta web gratuita com interface estilo Termux que permite esconder e revelar áudios (comprimidos em Codec2) e arquivos compactados em gzip dentro de texto invisível compatível com WhatsApp."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Os meus arquivos são enviados para algum servidor?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Não. Todo o processamento de compressão, codificação Codec2 (via WebAssembly), compactação gzip e extração dos caracteres invisíveis acontece localmente no seu navegador."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Como esconder um áudio ou arquivo no GhostMux?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Digite . e pressione Enter no terminal, escolha a opção 1 (Esconder), digite um texto ou poema visível, pressione Enter e selecione o arquivo desejado. O GhostMux baixa automaticamente o arquivo poema_arquivo.txt pronto para copiar e enviar."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Como revelar um arquivo escondido?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Digite . e pressione Enter, escolha a opção 2 (Revelar), cole o texto recebido ou digite 3 para ler da área de transferência. Depois você pode baixar o arquivo (1) ou abrir diretamente em uma nova aba (2)."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
   <style>
     :root {
       --bg: #000000;
+      --surface: #0a0c0a;
+      --border: #1f2b1f;
       --fg: #e6e6e6;
+      --muted: #b0b0b0;
       --green: #4af626;
       --cyan: #39c5bb;
       --yellow: #ffd75f;
@@ -22,17 +133,22 @@
       -webkit-tap-highlight-color: transparent;
     }
 
+    html {
+      scroll-behavior: smooth;
+    }
+
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100dvh;
+      min-height: 100dvh;
       background: var(--bg);
       color: var(--fg);
       font-family: "Roboto Mono", "DejaVu Sans Mono", "Courier New", monospace;
       font-size: 14px;
       line-height: 1.45;
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: auto;
     }
 
     #terminal {
@@ -102,6 +218,25 @@
       caret-color: var(--green);
     }
 
+    .docs-jump {
+      margin-top: auto;
+      padding-top: 16px;
+      align-self: flex-end;
+      white-space: normal;
+      font-size: 12px;
+    }
+
+    .docs-jump a {
+      color: var(--dim);
+      text-decoration: none;
+    }
+
+    .docs-jump a:hover,
+    .docs-jump a:focus {
+      color: var(--green);
+      text-decoration: underline;
+    }
+
     #file-picker {
       position: fixed;
       left: -9999px;
@@ -110,10 +245,150 @@
       width: 1px;
       height: 1px;
     }
+
+    /* Documentação abaixo do terminal */
+    main#sobre {
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      padding: 40px 20px 56px;
+    }
+
+    .docs-wrap {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+
+    .docs-wrap h1 {
+      font-size: 26px;
+      margin: 0 0 10px;
+      color: var(--green);
+      letter-spacing: -0.02em;
+    }
+
+    .docs-wrap .lead {
+      color: var(--fg);
+      font-size: 15px;
+      margin: 0 0 28px;
+      line-height: 1.6;
+    }
+
+    .docs-wrap h2 {
+      font-size: 16px;
+      color: var(--cyan);
+      margin: 28px 0 10px;
+      font-weight: 700;
+    }
+
+    .docs-wrap p,
+    .docs-wrap li {
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    .docs-wrap ul,
+    .docs-wrap ol {
+      margin: 8px 0 14px;
+      padding-left: 22px;
+    }
+
+    .docs-wrap code {
+      color: var(--yellow);
+      background: #141914;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 0.95em;
+    }
+
+    .docs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .docs-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .docs-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+    }
+
+    .docs-card h3 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      color: var(--fg);
+    }
+
+    .docs-card p {
+      margin: 0;
+      font-size: 13px;
+    }
+
+    .docs-faq details {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 6px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    .docs-faq summary {
+      cursor: pointer;
+      color: var(--fg);
+      font-weight: 700;
+      list-style: none;
+    }
+
+    .docs-faq summary::before {
+      content: "> ";
+      color: var(--green);
+    }
+
+    .docs-faq details p {
+      margin: 10px 0 0;
+      font-size: 13px;
+    }
+
+    .docs-footer {
+      margin-top: 34px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--dim);
+    }
+
+    .docs-footer a {
+      color: var(--cyan);
+      text-decoration: underline;
+    }
+
+    .noscript-msg {
+      margin: 0;
+      padding: 12px;
+      background: #1a1500;
+      color: var(--yellow);
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
   </style>
 </head>
 <body>
-  <div id="terminal" role="main" aria-label="Termux Terminal">
+  <noscript>
+    <p class="noscript-msg">Ative o JavaScript no navegador para usar o terminal interativo do GhostMux. A documentação completa está disponível logo abaixo.</p>
+  </noscript>
+
+  <section id="terminal" role="region" aria-label="Terminal interativo GhostMux">
     <div id="output"></div>
     <div class="prompt-row" id="prompt-row">
       <span class="prompt-prefix" id="prompt-prefix">~ $</span>
@@ -130,9 +405,89 @@
         />
       </form>
     </div>
-  </div>
+    <div class="docs-jump">
+      <a href="#sobre">↓ sobre o GhostMux</a>
+    </div>
+  </section>
+
+  <main id="sobre">
+    <div class="docs-wrap">
+      <h1>GhostMux</h1>
+      <p class="lead">
+        Ferramenta web gratuita com interface estilo Termux para esconder e revelar áudios (Codec2) e arquivos compactados dentro de texto invisível compatível com WhatsApp — tudo processado diretamente no navegador.
+      </p>
+
+      <section aria-labelledby="sec-como-funciona">
+        <h2 id="sec-como-funciona">## Como funciona</h2>
+        <div class="docs-grid">
+          <div class="docs-card">
+            <h3>Áudio com Codec2 (WASM)</h3>
+            <p>Converte e comprime áudios em 8 kHz usando os modos Codec2 (3200 a 700C bps) via WebAssembly, escolhendo automaticamente o melhor modo para caber no limite do WhatsApp.</p>
+          </div>
+          <div class="docs-card">
+            <h3>Compactação gzip nativa</h3>
+            <p>Arquivos de texto, imagens, documentos e compactados são empacotados e reduzidos com a API nativa <code>CompressionStream</code> do navegador.</p>
+          </div>
+          <div class="docs-card">
+            <h3>Texto invisível Unicode</h3>
+            <p>Os bytes são codificados em seletores de variação Unicode invisíveis anexados ao poema ou mensagem visível, respeitando o limite de 65.000 caracteres do WhatsApp.</p>
+          </div>
+          <div class="docs-card">
+            <h3>100% local e privado</h3>
+            <p>Nenhum arquivo ou mensagem sai do seu dispositivo. Todo o processo de esconder, extrair, baixar ou abrir em nova aba acontece client-side.</p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="sec-como-usar">
+        <h2 id="sec-como-usar">## Como usar o GhostMux</h2>
+        <ol>
+          <li>No terminal acima, digite <code>.</code> e pressione Enter para abrir o menu.</li>
+          <li><strong>Para esconder (<code>1</code>):</strong> escolha <code>1. Esconder</code>, digite um texto ou poema visível, pressione Enter e selecione o arquivo desejado. O site baixa automaticamente <code>poema_arquivo.txt</code>.</li>
+          <li><strong>Para revelar (<code>2</code>):</strong> escolha <code>2. Revelar</code>, cole o texto recebido (ou digite <code>3</code> para ler da área de transferência) e escolha baixar (<code>1</code>) ou abrir sem baixar (<code>2</code>).</li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="sec-formatos">
+        <h2 id="sec-formatos">## Formatos compatíveis</h2>
+        <ul>
+          <li><strong>Áudio (Codec2):</strong> <code>.mp3</code>, <code>.wav</code>, <code>.ogg</code>, <code>.m4a</code>, <code>.aac</code>, <code>.flac</code>, <code>.opus</code>, <code>.weba</code></li>
+          <li><strong>Texto e código:</strong> <code>.txt</code>, <code>.md</code>, <code>.json</code>, <code>.csv</code>, <code>.html</code>, <code>.css</code>, <code>.js</code>, <code>.ts</code>, <code>.py</code>, <code>.xml</code>, <code>.yaml</code>, <code>.sql</code>, <code>.svg</code></li>
+          <li><strong>Outros arquivos pequenos:</strong> <code>.mp4</code>, <code>.webm</code>, <code>.zip</code>, <code>.png</code>, <code>.jpg</code>, <code>.pdf</code> (sujeito ao limite de tamanho do texto para WhatsApp)</li>
+        </ul>
+      </section>
+
+      <section class="docs-faq" aria-labelledby="sec-faq">
+        <h2 id="sec-faq">## Perguntas frequentes</h2>
+        <details open>
+          <summary>O que é o GhostMux?</summary>
+          <p>GhostMux é uma ferramenta web gratuita com interface estilo Termux que permite esconder e revelar áudios (comprimidos em Codec2) e arquivos compactados em gzip dentro de texto invisível compatível com WhatsApp.</p>
+        </details>
+        <details>
+          <summary>Os meus arquivos são enviados para algum servidor?</summary>
+          <p>Não. Todo o processamento de compressão, codificação Codec2 (via WebAssembly), compactação gzip e extração dos caracteres invisíveis acontece localmente no seu navegador.</p>
+        </details>
+        <details>
+          <summary>Como esconder um áudio ou arquivo no GhostMux?</summary>
+          <p>Digite <code>.</code> e pressione Enter no terminal, escolha a opção <code>1</code> (Esconder), digite um texto ou poema visível, pressione Enter e selecione o arquivo desejado. O GhostMux baixa automaticamente o arquivo <code>poema_arquivo.txt</code> pronto para copiar e enviar.</p>
+        </details>
+        <details>
+          <summary>Como revelar um arquivo escondido?</summary>
+          <p>Digite <code>.</code> e pressione Enter, escolha a opção <code>2</code> (Revelar), cole o texto recebido ou digite <code>3</code> para ler da área de transferência. Depois você pode baixar o arquivo (<code>1</code>) ou abrir diretamente em uma nova aba (<code>2</code>).</p>
+        </details>
+      </section>
+
+      <footer class="docs-footer">
+        <span>GhostMux — código aberto em <a href="https://github.com/irma1922rosa/ghostmux" rel="noopener">github.com/irma1922rosa/ghostmux</a></span>
+        <a href="#terminal">↑ voltar ao terminal</a>
+      </footer>
+    </div>
+  </main>
 
   <input id="file-picker" type="file" />
+
+  <script src="https://cdn.jsdelivr.net/gh/rameshvarun/codec2-emscripten@68e323e/build/c2enc.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/rameshvarun/codec2-emscripten@68e323e/build/c2dec.js"></script>
 
   <script>
     (function () {
@@ -213,7 +568,9 @@
         cmdInput.disabled = busy;
         if (!busy) {
           setTimeout(() => {
-            cmdInput.focus();
+            if (window.location.hash !== "#sobre") {
+              cmdInput.focus({ preventScroll: true });
+            }
             scrollToBottom();
           }, 20);
         }
